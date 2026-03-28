@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>究極の100マス計算</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; text-align: center; background: #f8f9fa; margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: auto; background: white; padding: 25px; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .menu-section { background: #e9ecef; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
+        select, button { padding: 12px 20px; font-size: 1.1em; border-radius: 8px; border: 1px solid #ccc; margin: 5px; cursor: pointer; }
+        .start-btn { background: #27ae60; color: white; border: none; font-weight: bold; width: 200px; }
+        .finish-btn { background: #e67e22; color: white; border: none; font-weight: bold; font-size: 1.3em; padding: 15px 50px; margin-top: 20px; display: none; }
+        
+        .timer { font-size: 3em; font-family: monospace; color: #2c3e50; font-weight: bold; margin: 15px 0; }
+        .best-record { color: #d35400; font-weight: bold; margin-bottom: 15px; font-size: 1.1em; }
+
+        table { border-collapse: collapse; margin: 20px auto; background: #fff; }
+        td, th { border: 1px solid #444; width: 75px; height: 50px; text-align: center; padding: 0; }
+        th { background: #f1f2f6; color: #2c3e50; font-size: 1.1em; }
+        .header-cell { background: #2c3e50; color: white; }
+        
+        input { width: 100%; height: 100%; border: none; text-align: center; font-size: 1.3em; outline: none; }
+        input:focus { background: #fff9db; }
+        input.correct { background: #e3f9e5; color: #27ae60; font-weight: bold; }
+        input.wrong { background: #fab1a0; color: white; font-weight: bold; }
+        
+        .result-screen { display: none; margin-top: 20px; padding: 20px; border: 3px solid #27ae60; border-radius: 12px; background: #f0fff4; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>100マス計算マスター</h1>
+    
+    <div class="menu-section" id="setupMenu">
+        <div>
+            <label>演算：</label>
+            <select id="opType">
+                <option value="add">足し算 (+)</option>
+                <option value="sub">引き算 (-)</option>
+                <option value="mul">掛け算 (×)</option>
+                <option value="div">割り算 (÷)</option>
+            </select>
+        </div>
+        <div style="margin-top:10px;">
+            <label>難易度：</label>
+            <select id="level">
+                <option value="1">レベル★：1桁・順番通り</option>
+                <option value="2">レベル★★：1桁・バラバラ</option>
+                <option value="3">レベル★★★：プラスマイナス混在</option>
+                <option value="4">レベル★★★★：2桁の計算</option>
+                <option value="10">レベル★★★★★★★★★★：3桁の計算</option>
+            </select>
+        </div>
+        <button class="start-btn" onclick="startGame()">計測スタート！</button>
+    </div>
+
+    <div id="bestRecord" class="best-record"></div>
+    <div id="timer" class="timer">0.00</div>
+
+    <div id="gameBoard" style="overflow-x: auto;"></div>
+
+    <button id="finishBtn" class="finish-btn" onclick="finishGame()">終了（判定する）</button>
+
+    <div id="resultScreen" class="result-screen">
+        <h2 id="finalResultTitle">結果発表</h2>
+        <div id="finalTime" style="font-size: 2em; font-weight: bold;"></div>
+        <p id="accuracy" style="font-size: 1.2em;"></p>
+        <button onclick="location.reload()">メニューに戻る</button>
+    </div>
+</div>
+
+<script>
+let timerId, startTime, hNums = [], vNums = [], op, lv;
+
+function startGame() {
+    op = document.getElementById('opType').value;
+    lv = parseInt(document.getElementById('level').value);
+    document.getElementById('setupMenu').style.display = 'none';
+    document.getElementById('finishBtn').style.display = 'inline-block';
+    
+    generateNumbers();
+    createTable();
+    
+    startTime = Date.now();
+    timerId = setInterval(() => {
+        document.getElementById('timer').innerText = ((Date.now() - startTime) / 1000).toFixed(2);
+    }, 10);
+}
+
+function generateNumbers() {
+    let baseH = [], baseV = [];
+    
+    // 数値の範囲設定
+    if (lv === 1 || lv === 2) {
+        baseH = [0,1,2,3,4,5,6,7,8,9];
+        baseV = [0,1,2,3,4,5,6,7,8,9];
+    } else if (lv === 3) {
+        baseH = [-5,-4,-3,-2,-1,0,1,2,3,4];
+        baseV = [-5,-4,-3,-2,-1,0,1,2,3,4];
+    } else if (lv === 4) {
+        for(let i=0; i<10; i++) {
+            baseH.push(Math.floor(Math.random() * 90) + 10);
+            baseV.push(Math.floor(Math.random() * 90) + 10);
+        }
+    } else if (lv === 10) {
+        for(let i=0; i<10; i++) {
+            baseH.push(Math.floor(Math.random() * 900) + 100);
+            baseV.push(Math.floor(Math.random() * 900) + 100);
+        }
+    }
+
+    // 並び順設定
+    hNums = (lv === 1) ? baseH : baseH.sort(() => Math.random() - 0.5);
+    vNums = (lv === 1) ? baseV : baseV.sort(() => Math.random() - 0.5);
+
+    // 割り算・引き算の特殊調整
+    if (op === "sub" && lv < 3) {
+        vNums = vNums.map(n => n + (lv === 10 ? 1000 : 10)); // 答えが負にならないよう下駄を履かせる
+    }
+    if (op === "div") {
+        hNums = hNums.map(n => n === 0 ? 1 : n); // 0除算回避
+        vNums = vNums.map(n => n === 0 ? 1 : n);
+    }
+}
+
+function createTable() {
+    const symbols = {add:'+', sub:'-', mul:'×', div:'÷'};
+    let html = `<table><tr><th class="header-cell">${symbols[op]}</th>`;
+    hNums.forEach(h => html += `<th>${h}</th>`);
+    html += '</tr>';
+
+    vNums.forEach(v => {
+        html += `<tr><th>${v}</th>`;
+        hNums.forEach(h => {
+            html += `<td><input type="number" step="any" class="ans-input" data-v="${v}" data-h="${h}"></td>`;
+        });
+        html += '</tr>';
+    });
+    document.getElementById('gameBoard').innerHTML = html + '</table>';
+}
+
+function finishGame() {
+    clearInterval(timerId);
+    let correct = 0;
+    const inputs = document.querySelectorAll('.ans-input');
+    
+    inputs.forEach(input => {
+        const v = parseFloat(input.dataset.v), h = parseFloat(input.dataset.h);
+        const user = input.value === "" ? NaN : parseFloat(input.value);
+        let ans;
+        if (op === "add") ans = v + h;
+        else if (op === "sub") ans = v - h;
+        else if (op === "mul") ans = v * h;
+        else if (op === "div") ans = Math.floor((v / h) * 10) / 10; // 割り算は小数第1位まで
+
+        if (user === ans) {
+            correct++;
+            input.classList.add('correct');
+        } else {
+            input.classList.add('wrong');
+        }
+        input.disabled = true;
+    });
+
+    document.getElementById('finishBtn').style.display = 'none';
+    document.getElementById('finalTime').innerText = document.getElementById('timer').innerText + " 秒";
+    document.getElementById('accuracy').innerText = `正解数: ${correct} / 100`;
+    document.getElementById('resultScreen').style.display = 'block';
+}
+</script>
+</body>
+</html>
